@@ -19,6 +19,17 @@ Usage: fix-storage [options]
   --plain        Print a text summary and exit. Deletes nothing.
   --json         Print the summary as JSON and exit. Deletes nothing.
   -h, --help     Show this help.
+
+For scripts and agents (JSON, never deletes):
+  --json --root PATH [--root PATH ...]
+                 Scan a whole volume or folder with one du pass and print its
+                 biggest things, each labeled junk/unused/system/yours with a
+                 reason and the last-used date. Options:
+                 --top N (15)  --min-gb G (1)  --depth D (8)  --timeout S (900)
+  [--root PATH ...] --check PATH ...
+                 fix-storage's own verdict on removing each PATH: category,
+                 label, why it cannot be removed (or null), and whether it
+                 would be deleted for good (caches, Trash) or moved to the Trash.
 `;
 
 if (args.includes("-h") || args.includes("--help")) {
@@ -27,13 +38,16 @@ if (args.includes("-h") || args.includes("--help")) {
 }
 
 const known = new Set(["--dry-run", "--demo", "--plain", "--json"]);
-const unknown = args.find((arg) => !known.has(arg));
+const valued = new Set(["--root", "--top", "--min-gb", "--depth", "--timeout"]);
+const checkAt = args.indexOf("--check");
+const options = checkAt >= 0 ? args.slice(0, checkAt) : args;
+const unknown = options.find((arg, i) => !known.has(arg) && !valued.has(arg) && !valued.has(options[i - 1]));
 if (unknown) {
   process.stderr.write(`fix-storage: unknown option ${unknown}\n\n${HELP}`);
   process.exit(2);
 }
 
-if (args.includes("--plain") || args.includes("--json") || !process.stdout.isTTY) {
+if (args.includes("--plain") || args.includes("--json") || checkAt >= 0 || !process.stdout.isTTY) {
   require(path.join(appDir, "dist", "plain.js"))
     .runPlain(args)
     .catch((error) => {

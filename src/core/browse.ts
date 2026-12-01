@@ -315,13 +315,19 @@ function protectedPaths(home: string): Set<string> {
   );
 }
 
-/** Why an item cannot be removed, or null when it can. */
-export function cannotRemove(path: string, home: string = homedir()): string | null {
+/**
+ * Why an item cannot be removed, or null when it can. `extraRoots` are folders a whole-volume scan
+ * measured (`--root`): items inside them count as looked at, and the roots themselves stay protected.
+ */
+export function cannotRemove(path: string, home: string = homedir(), extraRoots: string[] = []): string | null {
   if (!path.startsWith("/")) return "Not a real path.";
   const target = resolve(path);
-  if (protectedPaths(home).has(target)) return "macOS or your account needs this folder.";
+  const extra = extraRoots.map((r) => resolve(r));
+  if (protectedPaths(home).has(target) || extra.includes(target)) return "macOS or your account needs this folder.";
   if (target.startsWith("/System/") || target.startsWith("/private/")) return "macOS manages this.";
-  const known = roots(home).some((root) => target.startsWith(resolve(root.path) + sep));
+  const known = [...roots(home).map((root) => resolve(root.path)), ...extra].some(
+    (base) => base === sep || target.startsWith(base + sep),
+  );
   if (!known) return "Outside the folders this tool looks at.";
   return null;
 }
