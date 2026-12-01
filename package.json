@@ -44,7 +44,7 @@
     "typecheck": "tsc --noEmit",
     "prepack": "npm run build",
     "clean": "rm -rf dist",
-    "test": "tsc -p tsconfig.json && node --test test/"
+    "test": "tsc -p tsconfig.json && node --test test/*.test.mjs"
   },
   "dependencies": {
     "@zenbu-labs/pixel": "^0.2.19",
