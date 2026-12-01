@@ -70,6 +70,22 @@ fix-storage --plain      # print a text summary and exit
 fix-storage --json       # print the summary as JSON and exit
 ```
 
+### For scripts and agents
+
+Two JSON modes that never delete anything:
+
+```bash
+# Whole volumes: one du pass each, then the biggest things in them, labeled, with last-used dates
+fix-storage --json --root /System/Volumes/Data --root /Volumes/Ephemeral [--top 15] [--min-gb 1] [--depth 6] [--timeout 900]
+
+# fix-storage's own verdict on removing paths (category, label, why not, deleted for good or moved to the Trash)
+fix-storage --root /Volumes/Ephemeral --check /Volumes/Ephemeral/scratch/old ~/Library/Caches/foo
+```
+
+A folder that is mostly one file is listed as that file. `/System/Volumes/Data/...` paths are printed as their
+firmlinked `/...` form. The [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin in kvnloo/home
+(`plugins/fix-storage`) wraps these as the `storage_scan` and `storage_clear` tools.
+
 > [!TIP]
 > Give your terminal **Full Disk Access** (System Settings → Privacy & Security → Full Disk Access) so the scan can read Mail, Messages, Safari and other protected folders. Without it, those folders are counted under *System data*.
 

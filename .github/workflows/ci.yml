@@ -32,6 +32,12 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      - run: node --test test/
+      - name: Smoke test the volume modes
+        run: |
+          node bin/fix-storage.cjs --json --root "$RUNNER_TEMP" --min-gb 0 | jq -e '.volumes[0].total > 0'
+          node bin/fix-storage.cjs --root "$RUNNER_TEMP" --check "$RUNNER_TEMP/x" /System/Library/x \
+            | jq -e '.checks[0].cannotRemove == null and .checks[1].cannotRemove != null'
       - name: Smoke test the text modes
         run: |
           node bin/fix-storage.cjs --help

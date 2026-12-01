@@ -2,9 +2,65 @@ import { CATEGORIES, TIER_LABEL } from "./core/categories";
 import { startDemoScan } from "./core/demo";
 import { capacity, gb, size, tilde } from "./core/format";
 import { startScan, type ScanSnapshot } from "./core/scan";
+import { homedir } from "node:os";
+import { cannotRemove, deletesForGood } from "./core/browse";
+import { classify } from "./core/classify";
+import { categoryFor, displayPath, scanVolume } from "./core/volume";
+
+/** Every value given for a repeatable option (`--root A --root B`). */
+function values(args: string[], name: string): string[] {
+  return args.flatMap((arg, i) => (arg === name && i + 1 < args.length ? [args[i + 1]] : []));
+}
+
+function number(args: string[], name: string): number | undefined {
+  const value = values(args, name).pop();
+  const n = value === undefined ? NaN : Number(value);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * `--json --root PATH`: whole-volume culprits, labeled. `--check PATH...`: fix-storage's own verdict on
+ * removing each path (never removes it). Both print JSON and never delete anything.
+ */
+async function runVolume(args: string[]): Promise<void> {
+  const rootPaths = values(args, "--root");
+  const checkAt = args.indexOf("--check");
+  if (checkAt >= 0) {
+    const home = homedir();
+    const extra = rootPaths.map(displayPath);
+    const rows = args.slice(checkAt + 1).filter((p) => p.startsWith("/")).map((p) => {
+      const path = displayPath(p);
+      const category = categoryFor(path, home);
+      const label = classify({ path, size: 0 }, category);
+      return {
+        path,
+        category,
+        verdict: label.verdict,
+        reason: label.reason,
+        cannotRemove: cannotRemove(path, home, extra),
+        deletesForGood: deletesForGood(category),
+      };
+    });
+    process.stdout.write(JSON.stringify({ checks: rows }, null, 2) + "\n");
+    return;
+  }
+  const scans = [];
+  for (const root of rootPaths) {
+    scans.push(
+      await scanVolume(root, {
+        depth: number(args, "--depth"),
+        timeoutSecs: number(args, "--timeout"),
+        minBytes: number(args, "--min-gb") !== undefined ? number(args, "--min-gb")! * 1e9 : undefined,
+        top: number(args, "--top"),
+      }),
+    );
+  }
+  process.stdout.write(JSON.stringify({ volumes: scans }, null, 2) + "\n");
+}
 
 /** Text and JSON output, for terminals without graphics and for scripts. Never deletes anything. */
 export async function runPlain(args: string[]): Promise<void> {
+  if (args.includes("--root") || args.includes("--check")) return runVolume(args);
   const json = args.includes("--json");
   const start = args.includes("--demo") ? startDemoScan : startScan;
   const live = process.stderr.isTTY === true;
