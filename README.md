@@ -72,19 +72,36 @@ fix-storage --json       # print the summary as JSON and exit
 
 ### For scripts and agents
 
-Two JSON modes that never delete anything:
+Three JSON modes that never delete anything:
 
 ```bash
-# Whole volumes: one du pass each, then the biggest things in them, labeled, with last-used dates
-fix-storage --json --root /System/Volumes/Data --root /Volumes/Ephemeral [--top 15] [--min-gb 1] [--depth 8] [--timeout 900]
+# Whole volumes: one pass each, side by side, then the biggest things in them, labeled, with last-used dates
+fix-storage --json --root /System/Volumes/Data --root <private:volume-path> [--top 15] [--min-gb 1] [--depth 8] [--timeout 900]
+
+# The same, rewalking only what is likely to have changed since the last --fast run
+fix-storage --json --fast --root /System/Volumes/Data
+
+# One folder's immediate children, sized and labeled, for drilling down
+fix-storage --browse ~/workspace
 
 # fix-storage's own verdict on removing paths (category, label, why not, deleted for good or moved to the Trash)
-fix-storage --root /Volumes/Ephemeral --check /Volumes/Ephemeral/scratch/old ~/Library/Caches/foo
+fix-storage --root <private:volume-path> --check <private:volume-path>/scratch/old ~/Library/Caches/foo
 ```
 
+**Engines** (`--engine auto|fastdu|du`, default `auto`). `fastdu` is a small multi-threaded walker built on
+`getattrlistbulk(2)` ([`native/fastdu.c`](native/fastdu.c)), compiled into `dist/bin/fastdu` by `npm run build` when
+the Xcode command line tools are present. It counts the way `du -kx` does (allocated blocks, hardlinks once), and
+never enters another mounted volume. `auto` uses it and falls back to `du -kx` if it is missing or fails; `du` asks
+for `du -kx` directly.
+
+**`--fast`** keeps a cache in `~/.cache/fix-storage` (`FIX_STORAGE_CACHE_DIR`). It rewalks agent scratch and
+worktree folders plus anything whose modification time moved near the top of the tree, and reuses the rest, so a
+size can be stale if only files deep inside a reused folder changed. A full walk happens when the cache is older
+than six hours (`FIX_STORAGE_CACHE_MAX_AGE`, in seconds). `volumes[].fast` says which happened.
+
 A folder that is mostly one file is listed as that file. `/System/Volumes/Data/...` paths are printed as their
-firmlinked `/...` form. The [Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin in kvnloo/home
-(`plugins/fix-storage`) wraps these as the `storage_scan` and `storage_clear` tools.
+firmlinked `/...` form. The `--json`, `--browse`, and `--check` flags give scripts and coding agents structured
+read-only verdicts without modifying the disk.
 
 > [!TIP]
 > Give your terminal **Full Disk Access** (System Settings → Privacy & Security → Full Disk Access) so the scan can read Mail, Messages, Safari and other protected folders. Without it, those folders are counted under *System data*.
@@ -112,10 +129,10 @@ Everything is clickable too: categories, the disk meter, rows, the breadcrumb an
 
 | Label | Meaning | Examples |
 | --- | --- | --- |
-| `junk` | Rebuilds by itself or is a leftover. Removing it loses nothing. | `node_modules`, `.next`, `__pycache__`, Pods, Xcode DerivedData, iOS DeviceSupport, `.dmg`/`.pkg` installers, caches, the Trash |
+| `junk` | Rebuilds by itself or is a leftover. Removing it loses nothing. | `node_modules`, `.next`, `__pycache__`, Pods, Xcode DerivedData, iOS DeviceSupport, `.dmg`/`.pkg` installers, caches, the Trash, `pytest-of-*` temp trees, orphaned git `tmp_pack_*` (only safe if no git process holds it) |
 | `unused` | Probably not needed, but your call. | build output, `.venv`, old simulators, Xcode archives, iPhone backups, archives in Downloads, screen recordings older than two weeks, anything not opened in a year |
-| `system` | A tool manages it; removing it by hand breaks the tool. The reason says which command to use instead. | Docker's disk image, Ollama models, Homebrew |
-| *(none)* | Yours and in use. | everything else |
+| `system` | A tool manages it; removing it by hand breaks the tool. The reason says which command to use instead. | Docker's disk image, Ollama models, Homebrew, `.wip-store.git`, Chrome's code-sign clone, a `tmp_pack_*` written in the last hour |
+| *(none)* | Yours and in use. | SQLite databases, rendered video or image sequences in an `out` folder, everything else |
 
 The rules live in [`src/core/classify.ts`](src/core/classify.ts). They are deliberately conservative; pull requests with new patterns are very welcome.
 
@@ -143,6 +160,8 @@ git clone https://github.com/govijr/fix-storage && cd fix-storage
 npm install
 npm run demo        # build and open the demo disk
 npm run typecheck
+npm test
+npm run bench       # time the walkers against du on this disk (read-only, takes a while)
 ```
 
 The interface is React rendered by [pixel](https://www.npmjs.com/package/@zenbu-labs/pixel), which draws real pixels into terminals that support the kitty graphics protocol.
@@ -153,6 +172,9 @@ src/
   plain.ts          --plain / --json output
   core/
     scan.ts         measures the disk with du
+    volume.ts       whole-volume scans and --browse
+    engine.ts       fastdu, with du -kx as the fallback
+    fast.ts         the --fast cache
     categories.ts   which folders count toward which category
     classify.ts     junk / unused / system labels and their reasons
     browse.ts       folder listing, culprits, last-used dates, reveal, trash

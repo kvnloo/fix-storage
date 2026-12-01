@@ -22,10 +22,20 @@ Usage: fix-storage [options]
 
 For scripts and agents (JSON, never deletes):
   --json --root PATH [--root PATH ...]
-                 Scan a whole volume or folder with one du pass and print its
+                 Scan whole volumes or folders, side by side, and print their
                  biggest things, each labeled junk/unused/system/yours with a
                  reason and the last-used date. Options:
                  --top N (15)  --min-gb G (1)  --depth D (8)  --timeout S (900)
+                 --fast     reuse the last --fast scan where nothing seems to
+                            have moved; walk again the places agents and builds
+                            churn in and folders whose date changed. Reused
+                            sizes may be stale ("fast" in the output says how
+                            much). Keeps its cache in ~/.cache/fix-storage.
+  --browse PATH  Everything directly inside PATH, sized and labeled, biggest
+                 first. Options: --top N (200)  --min-gb G (0)  --timeout S
+  --engine auto|fastdu|du
+                 What measures --root and --browse: the native walker (fastdu),
+                 or standard du. auto (default) picks fastdu when built.
   [--root PATH ...] --check PATH ...
                  fix-storage's own verdict on removing each PATH: category,
                  label, why it cannot be removed (or null), and whether it
@@ -37,8 +47,8 @@ if (args.includes("-h") || args.includes("--help")) {
   process.exit(0);
 }
 
-const known = new Set(["--dry-run", "--demo", "--plain", "--json"]);
-const valued = new Set(["--root", "--top", "--min-gb", "--depth", "--timeout"]);
+const known = new Set(["--dry-run", "--demo", "--plain", "--json", "--fast"]);
+const valued = new Set(["--root", "--top", "--min-gb", "--depth", "--timeout", "--engine", "--browse"]);
 const checkAt = args.indexOf("--check");
 const options = checkAt >= 0 ? args.slice(0, checkAt) : args;
 const unknown = options.find((arg, i) => !known.has(arg) && !valued.has(arg) && !valued.has(options[i - 1]));
@@ -47,7 +57,8 @@ if (unknown) {
   process.exit(2);
 }
 
-if (args.includes("--plain") || args.includes("--json") || checkAt >= 0 || !process.stdout.isTTY) {
+const scripted = ["--plain", "--json", "--browse", "--fast", "--engine"].some((flag) => args.includes(flag));
+if (scripted || checkAt >= 0 || !process.stdout.isTTY) {
   require(path.join(appDir, "dist", "plain.js"))
     .runPlain(args)
     .catch((error) => {
