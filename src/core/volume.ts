@@ -43,6 +43,8 @@ export interface VolumeScan {
   chain: Array<{ path: string; size: number }>;
   /** The biggest labeled things, largest first. */
   items: VolumeItem[];
+  /** The biggest things fix-storage labels junk or unused by name (rebuildable), down to junkMinBytes. */
+  junk: VolumeItem[];
   scannedAt: number;
   secs: number;
   /** True when du was stopped by the time limit, so sizes are a lower bound. */
@@ -56,6 +58,8 @@ export interface VolumeOptions {
   timeoutSecs?: number;
   /** Items smaller than this are not listed. */
   minBytes?: number;
+  /** Smallest junk/unused folder listed under `junk`. */
+  junkMinBytes?: number;
   top?: number;
   home?: string;
   now?: number;
@@ -149,6 +153,40 @@ export function pick(
   return { chain, candidates };
 }
 
+/**
+ * Every folder fix-storage would label junk or unused by its name alone (node_modules, .next, a cache, build
+ * output), at any depth and down to `minBytes`, largest first. One inside another counts once, as the outer one.
+ * The scan's own roots (~/Library/Caches itself) are left out: their contents are the items.
+ */
+export function pickJunk(sizes: Map<string, number>, root: string, options: { minBytes: number; home: string }): Candidate[] {
+  const rootPaths = new Set(roots(options.home).map((r) => resolve(r.path)));
+  const chosen = new Set<string>();
+  const out: Candidate[] = [];
+  const paths = [...sizes.keys()].filter((p) => p !== root && (sizes.get(p) ?? 0) >= options.minBytes);
+  paths.sort((a, b) => a.length - b.length);
+  for (const path of paths) {
+    const shown = displayPath(path);
+    if (rootPaths.has(shown)) continue;
+    let up = dirname(path);
+    let inside = false;
+    while (up.length > 1 && up !== root) {
+      if (chosen.has(up)) {
+        inside = true;
+        break;
+      }
+      up = dirname(up);
+    }
+    if (inside) continue;
+    const size = sizes.get(path) ?? 0;
+    const label = classify({ path: shown, size, dir: true }, categoryFor(path, options.home));
+    if ((label.verdict === "junk" || label.verdict === "unused") && label.reason !== "") {
+      chosen.add(path);
+      out.push({ path, size, dir: true });
+    }
+  }
+  return out.sort((a, b) => b.size - a.size);
+}
+
 function runDu(root: string, depth: number, timeoutSecs: number): Promise<{ sizes: Map<string, number>; partial: boolean }> {
   return new Promise((done) => {
     const child = spawn("du", ["-kx", "-d", String(depth), root], { stdio: ["ignore", "pipe", "ignore"] });
@@ -227,7 +265,7 @@ export async function scanVolume(root: string, options: VolumeOptions = {}): Pro
   } catch {
     // not mounted
   }
-  const { sizes, partial } = await runDu(target, options.depth ?? 6, options.timeoutSecs ?? 900);
+  const { sizes, partial } = await runDu(target, options.depth ?? 8, options.timeoutSecs ?? 900);
   const { chain, candidates } = pick(sizes, target, { minBytes, home });
 
   // Loose files the du pass cannot see: look inside the folders that ended up on the list.
@@ -236,26 +274,27 @@ export async function scanVolume(root: string, options: VolumeOptions = {}): Pro
     if (!isWhole(c.path)) files.push(...(await bigFiles(c.path, minBytes)));
   }
   const chosen = dedupe([...candidates, ...files]).slice(0, top);
+  const junk = pickJunk(sizes, target, { minBytes: options.junkMinBytes ?? 1e8, home }).slice(0, top);
 
-  const shown = chosen.map((c) => displayPath(c.path));
-  const used = await usage(shown);
+  const all = [...chosen, ...junk];
+  const used = await usage([...new Set(all.map((c) => displayPath(c.path)))]);
   const now = options.now ?? Date.now();
-  const items: VolumeItem[] = chosen.map((c, i) => {
-    const path = shown[i];
+  const label = (c: Candidate): VolumeItem => {
+    const path = displayPath(c.path);
     const category = categoryFor(path, home);
     const u = used.get(path);
-    const label = classify({ path, size: c.size, dir: c.dir }, category, u, now);
+    const l = classify({ path, size: c.size, dir: c.dir }, category, u, now);
     return {
       path,
       size: c.size,
       dir: c.dir,
       category,
-      verdict: label.verdict,
-      reason: label.reason,
+      verdict: l.verdict,
+      reason: l.reason,
       lastUsed: u ? u.at : null,
       lastUsedKind: u ? u.kind : null,
     };
-  });
+  };
   return {
     root: target,
     total,
@@ -263,7 +302,8 @@ export async function scanVolume(root: string, options: VolumeOptions = {}): Pro
     used: total - available,
     measured: sizes.get(target) ?? 0,
     chain: chain.map((c) => ({ path: displayPath(c.path), size: c.size })),
-    items,
+    items: chosen.map(label),
+    junk: junk.map(label),
     scannedAt: started,
     secs: Math.round((Date.now() - started) / 100) / 10,
     partial,

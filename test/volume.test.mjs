@@ -46,6 +46,20 @@ test("pick leaves out things under the size floor", () => {
   assert.deepEqual(candidates.map((c) => c.path), ["/V/big"]);
 });
 
+test("pickJunk finds rebuildable folders anywhere, small ones too, never one inside another", () => {
+  const sizes = du([
+    [kb(100), "/V"],
+    [kb(90), "/V/Users/k/proj"],
+    [kb(0.3), "/V/Users/k/proj/node_modules"],
+    [kb(0.2), "/V/Users/k/proj/node_modules/x/node_modules"],
+    [kb(0.25), "/V/Users/k/app/.next"],
+    [kb(0.05), "/V/Users/k/tiny/__pycache__"],
+    [kb(5), "/V/Users/k/photos"],
+  ]);
+  const out = volume.pickJunk(sizes, "/V", { minBytes: 0.1 * GB, home: HOME });
+  assert.deepEqual(out.map((c) => c.path), ["/V/Users/k/proj/node_modules", "/V/Users/k/app/.next"]);
+});
+
 test("dedupe lists a folder that is mostly one file as that file, once", () => {
   const out = volume.dedupe([
     { path: "/V/clean", size: 6.2 * GB, dir: true },

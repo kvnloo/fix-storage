@@ -76,7 +76,7 @@ Two JSON modes that never delete anything:
 
 ```bash
 # Whole volumes: one du pass each, then the biggest things in them, labeled, with last-used dates
-fix-storage --json --root /System/Volumes/Data --root /Volumes/Ephemeral [--top 15] [--min-gb 1] [--depth 6] [--timeout 900]
+fix-storage --json --root /System/Volumes/Data --root /Volumes/Ephemeral [--top 15] [--min-gb 1] [--depth 8] [--timeout 900]
 
 # fix-storage's own verdict on removing paths (category, label, why not, deleted for good or moved to the Trash)
 fix-storage --root /Volumes/Ephemeral --check /Volumes/Ephemeral/scratch/old ~/Library/Caches/foo

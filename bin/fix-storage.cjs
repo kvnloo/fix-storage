@@ -25,7 +25,7 @@ For scripts and agents (JSON, never deletes):
                  Scan a whole volume or folder with one du pass and print its
                  biggest things, each labeled junk/unused/system/yours with a
                  reason and the last-used date. Options:
-                 --top N (15)  --min-gb G (1)  --depth D (6)  --timeout S (900)
+                 --top N (15)  --min-gb G (1)  --depth D (8)  --timeout S (900)
   [--root PATH ...] --check PATH ...
                  fix-storage's own verdict on removing each PATH: category,
                  label, why it cannot be removed (or null), and whether it
