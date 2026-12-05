@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `native/fastdu`, a multi-threaded `getattrlistbulk` walker used by volume scans on macOS, with `du -kx` as the fallback (`--engine auto|fastdu|du`).
+- `--fast`, a cached incremental volume scan, and `--browse PATH`, a labeled JSON listing of one folder.
+- Labels for agent leftovers: git `tmp_pack_*`, `pytest-of-*`, wip backup stores, Chrome's code-sign clone, SQLite databases.
+- `scripts/bench_scan.mjs`, a paired benchmark against `du`.
+
+### Changed
+
+- Several `--root` scans run at the same time.
+
+### Fixed
+
+- `out` folders holding rendered media are no longer labeled as rebuildable build output.
+- Non-ASCII folder names are no longer garbled in volume scans.
+
 ## [0.1.0] - 2026-11-14
 
 ### Added

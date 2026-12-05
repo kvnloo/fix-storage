@@ -37,14 +37,16 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "start": "tsc -p tsconfig.json && node bin/fix-storage.cjs",
-    "demo": "tsc -p tsconfig.json && node bin/fix-storage.cjs --demo",
-    "plain": "tsc -p tsconfig.json && node bin/fix-storage.cjs --plain",
+    "build": "tsc -p tsconfig.json && npm run build:native",
+    "build:native": "node scripts/build-native.mjs",
+    "start": "npm run build && node bin/fix-storage.cjs",
+    "demo": "npm run build && node bin/fix-storage.cjs --demo",
+    "plain": "npm run build && node bin/fix-storage.cjs --plain",
     "typecheck": "tsc --noEmit",
     "prepack": "npm run build",
     "clean": "rm -rf dist",
-    "test": "tsc -p tsconfig.json && node --test test/*.test.mjs"
+    "bench": "npm run build && node scripts/bench_scan.mjs",
+    "test": "npm run build && node --test test/*.test.mjs"
   },
   "dependencies": {
     "@zenbu-labs/pixel": "^0.2.19",
