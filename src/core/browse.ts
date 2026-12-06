@@ -3,7 +3,7 @@ import { promises as fsp } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { roots, type CategoryId } from "./categories";
-import { isWhole, type Usage } from "./classify";
+import { isRunnerTemp, isUvCache, isWhole, type Usage } from "./classify";
 import { du, type Item } from "./scan";
 
 export interface ListHandle {
@@ -332,9 +332,10 @@ export function cannotRemove(path: string, home: string = homedir(), extraRoots:
   return null;
 }
 
-/** True when the item lives where permanent deletion is fine: caches and the Trash. */
-export function deletesForGood(category: CategoryId): boolean {
-  return category === "caches" || category === "trash";
+/** True when the item lives where permanent deletion is fine: caches, the Trash, runner _work/_tmp, or uv caches. */
+export function deletesForGood(category: CategoryId, path?: string): boolean {
+  if (category === "caches" || category === "trash") return true;
+  return Boolean(path && (isRunnerTemp(path) || isUvCache(path)));
 }
 
 function run(file: string, args: string[]): Promise<void> {

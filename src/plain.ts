@@ -70,7 +70,7 @@ async function runVolume(args: string[]): Promise<void> {
         verdict: label.verdict,
         reason: label.reason,
         cannotRemove: cannotRemove(path, home, extra),
-        deletesForGood: deletesForGood(category),
+        deletesForGood: deletesForGood(category, path),
       };
     }));
     process.stdout.write(JSON.stringify({ checks: rows }, null, 2) + "\n");
