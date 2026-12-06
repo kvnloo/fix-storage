@@ -36,6 +36,8 @@ export function isWhole(path: string): boolean {
     name === WIP_STORE ||
     name === CHROME_CLONE ||
     isTestTemp(name) ||
+    isRunnerTemp(path) ||
+    isUvCache(path) ||
     path.toLowerCase().endsWith("/wip-backup/rescue") ||
     BUILD_CACHES.has(name) ||
     /\.(app|framework|photoslibrary|fcpbundle|logicx|imovielibrary|bundle|vmwarevm|pvm|utm|sparsebundle|xcarchive)$/.test(name)
@@ -121,6 +123,24 @@ function isTestTemp(name: string): boolean {
   return name.startsWith("pytest-of-") || name === "studio-disk-tests";
 }
 
+/** GitHub Actions self-hosted runner _work/_tmp directory (or an entry inside it). */
+export function isRunnerTemp(path: string): boolean {
+  const parts = path.toLowerCase().split("/").filter(Boolean);
+  for (let i = 0; i + 3 < parts.length; i++) {
+    if (parts[i] === "actions-runner" && parts[i + 2] === "_work" && parts[i + 3] === "_tmp") return true;
+  }
+  return false;
+}
+
+/** Rebuildable uv package cache outside ~/.cache (e.g. ~/workspace/cache/uv or .../cache/uv/archive-v0). */
+export function isUvCache(path: string): boolean {
+  const parts = path.toLowerCase().split("/").filter(Boolean);
+  for (let i = 0; i + 1 < parts.length; i++) {
+    if ((parts[i] === "cache" || parts[i] === ".cache") && parts[i + 1] === "uv") return true;
+  }
+  return false;
+}
+
 /**
  * True for an `out` folder (or build-looking folder inside one) that holds rendered work: it sits under a film,
  * render, video or export folder, or the caller saw media files in it. Nothing "rebuilds" those cheaply.
@@ -161,6 +181,8 @@ function pitfall(item: Item, category: CategoryId, usage: Usage | undefined, now
   if (parts.includes(CHROME_CLONE))
     return { verdict: "system", reason: "chrome code-sign clone · APFS shared, restart Chrome to clear" };
   if (parts.some(isTestTemp)) return { verdict: "junk", reason: "test runner temp · rebuilds on test run" };
+  if (isRunnerTemp(item.path)) return { verdict: "junk", reason: "github actions runner temp · stale entries >2h safe to delete" };
+  if (isUvCache(item.path)) return { verdict: "junk", reason: "uv package cache · rebuilds automatically" };
   if (item.dir !== true && SQLITE.test(name)) {
     // A cache's own index (Cache.db) goes with the cache; a state or sessions database never does.
     if (category !== "caches" || /^(state|sessions)\.db/.test(name))

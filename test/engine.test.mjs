@@ -392,3 +392,22 @@ test("--check applies file-level pitfall rules on both existing and missing file
   assert.equal(checks[4].verdict, "junk");
   assert.match(checks[4].reason, /tmp_pack/);
 });
+
+test("--check marks actions-runner _work/_tmp and workspace cache/uv as junk + deletesForGood", () => {
+  const root = temp("check-runner-uv");
+  const runnerTmp = join(root, "actions-runner/home/_work/_tmp");
+  const uvArchive = join(root, "workspace/cache/uv/archive-v0");
+  fs.mkdirSync(runnerTmp, { recursive: true });
+  fs.mkdirSync(uvArchive, { recursive: true });
+
+  const { checks } = json(
+    ["--root", root, "--check", runnerTmp, uvArchive],
+    { HOME: root },
+  );
+  assert.equal(checks[0].verdict, "junk");
+  assert.match(checks[0].reason, /runner temp/i);
+  assert.equal(checks[0].deletesForGood, true);
+  assert.equal(checks[1].verdict, "junk");
+  assert.match(checks[1].reason, /uv package cache/i);
+  assert.equal(checks[1].deletesForGood, true);
+});
